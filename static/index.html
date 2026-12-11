@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask a page</title>
+<style>
+:root{--bg:#f5f7fa;--surface:#fff;--ink:#16202e;--muted:#5d6b7e;--line:#dbe2ea;--accent:#1f5eff;--on-accent:#fff;--user:#e6eeff}
+@media (prefers-color-scheme:dark){:root{--bg:#10151c;--surface:#171e28;--ink:#e8edf4;--muted:#93a1b5;--line:#283343;--accent:#6c9bff;--on-accent:#0b1220;--user:#1d2c4a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:720px;min-height:100vh;display:flex;flex-direction:column;padding:24px 16px}
+h1{font:600 1.5rem/1.2 Georgia,serif;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+.row{display:flex;gap:8px}
+input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+button{padding:11px 18px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#status{color:var(--muted);margin:10px 0 0;min-height:1.5em}
+#status.err{color:#d23b3b}
+#chat{flex:1;display:flex;flex-direction:column;gap:12px;margin:20px 0;overflow-y:auto}
+.msg{padding:10px 14px;border-radius:10px;max-width:88%;white-space:pre-wrap}
+.me{align-self:flex-end;background:var(--user)}
+.bot{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}
+#ask{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ask a page</h1>
+  <p class="sub">Paste a link, then ask questions. Answers come only from that page.</p>
+  <form class="row" id="load"><input id="url" type="url" placeholder="https://example.com/article" required aria-label="Page URL"><button id="go">Read page</button></form>
+  <p id="status" role="status"></p>
+  <div id="chat" aria-live="polite"></div>
+  <form class="row" id="ask"><input id="q" placeholder="Ask about this page" maxlength="1000" required aria-label="Question"><button id="send">Ask</button></form>
+</main>
+<script>
+const $=id=>document.getElementById(id);let sid=null;
+const status=(t,err)=>{$("status").textContent=t;$("status").className=err?"err":""};
+const add=(t,c)=>{const d=document.createElement("div");d.className="msg "+c;d.textContent=t;$("chat").append(d);d.scrollIntoView({block:"end"});return d};
+async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||"Something went wrong.");return j}
+$("load").onsubmit=async e=>{e.preventDefault();$("go").disabled=true;status("Reading the page…");$("chat").innerHTML="";$("ask").style.display="none";
+  try{const j=await post("/api/process",{url:$("url").value});sid=j.session_id;status(`Ready: ${j.title} (${j.tokens} tokens, ${j.mode==="rag"?"searching in chunks":"reading the full page"})`);$("ask").style.display="flex";$("q").focus()}
+  catch(err){status(err.message,true)}finally{$("go").disabled=false}};
+$("ask").onsubmit=async e=>{e.preventDefault();const q=$("q").value.trim();if(!q)return;$("q").value="";$("send").disabled=true;add(q,"me");const w=add("Thinking…","bot");
+  try{
+    const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:sid,question:q})});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||"Something went wrong.")}
+    const reader=r.body.getReader(),dec=new TextDecoder();let text="";
+    for(;;){const {done,value}=await reader.read();if(done)break;text+=dec.decode(value,{stream:true});w.textContent=text;w.scrollIntoView({block:"end"})}
+  }catch(err){w.textContent=err.message}finally{$("send").disabled=false;$("q").focus()}};</script>
+</body>
+</html>
