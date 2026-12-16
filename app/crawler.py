@@ -103,20 +103,25 @@ async def start_page(start: str) -> dict:
 _STOP = {"what", "does", "this", "that", "with", "from", "about", "define", "explain",
          "tell", "work", "works", "mean", "means", "which", "when", "where", "how", "who"}
 
+MAX_EMBED = 150
+
 
 def _rank(s, query: str, n: int) -> list:
     urls = list(s.candidates)
     texts = [f"{s.candidates[u][0]} " + re.sub(r"[/_\-.]", " ", urlparse(u).path) for u in urls]
+    words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 3 and w not in _STOP]
+    kw = [sum(1 for w in words if w in t.lower()) for t in texts]
+
+    # cheap pre-filter: keyword matches first, then higher-scored links; embed only the best few
+    order = sorted(range(len(urls)), key=lambda i: (-kw[i], -s.candidates[urls[i]][1]))[:MAX_EMBED]
+
     emb = get_embeddings()
     q = np.array(emb.embed_query(query))
-    d = np.array(emb.embed_documents(texts))
+    d = np.array(emb.embed_documents([texts[i] for i in order]))
     sims = d @ q / (np.linalg.norm(d, axis=1) * np.linalg.norm(q) + 1e-9)
-    words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 3 and w not in _STOP]
-    for i, t in enumerate(texts):
-        hits = sum(1 for w in words if w in t.lower())
-        sims[i] += min(0.25 * hits, 0.5)   # a literal keyword match beats fuzzy similarity
-    return [urls[i] for i in np.argsort(-sims)[:n]]
-
+    for j, i in enumerate(order):
+        sims[j] += min(0.25 * kw[i], 0.5)   # a literal keyword match beats fuzzy similarity
+    return [urls[order[j]] for j in np.argsort(-sims)[:n]]
 
 async def expand(s, query: str) -> list:
     """Fetch the linked pages that best match the question and add them to the index."""

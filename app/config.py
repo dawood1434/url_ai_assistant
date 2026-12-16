@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     expand_pages: int = 3
     max_session_pages: int = 20
     crawl_concurrency: int = 3
-    weak_distance: float = 0.45   # a guess, see calibration below
+    weak_distance: float = 0.35   # a guess, see calibration below
     expand_rounds: int = 2
     
 

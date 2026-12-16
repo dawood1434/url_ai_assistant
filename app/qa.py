@@ -1,5 +1,6 @@
 import asyncio
 import re
+import time
 
 import tiktoken
 from langchain_core.messages import AIMessage, HumanMessage
@@ -42,19 +43,6 @@ prompt = ChatPromptTemplate.from_messages(
     [("system", SYSTEM), MessagesPlaceholder("history"), ("human", "{question}")]
 )
 
-CONDENSE = ChatPromptTemplate.from_messages(
-    [
-        (
-            "system",
-            "Rewrite the user's latest message as one standalone search query for finding "
-            "the answer in a web page. Use the conversation to resolve words like "
-            "'it', 'them', 'these', 'there'. Fix typos. Output only the query.",
-        ),
-        MessagesPlaceholder("history"),
-        ("human", "{question}"),
-    ]
-)
-
 
 def clean(text: str) -> str:
     """Guarantee plain-text output even if the model slips into Markdown."""
@@ -69,7 +57,6 @@ def clean(text: str) -> str:
 
 
 _answer_chain = None
-_condense_chain = None
 
 
 def _answer():
@@ -81,32 +68,18 @@ def _answer():
             temperature=0,
             max_retries=3,
             max_tokens=1500,
+            reasoning_effort="low",   # if this raises an error, delete this line
         )
         _answer_chain = prompt | llm | StrOutputParser()
     return _answer_chain
 
 
-def _condense():
-    global _condense_chain
-    if _condense_chain is None:
-        llm = ChatGroq(
-            model=settings.helper_model,
-            api_key=settings.groq_api_key,
-            temperature=0,
-            max_retries=2,
-        )
-        _condense_chain = CONDENSE | llm | StrOutputParser()
-    return _condense_chain
-
-
-async def _search_query(question: str, history: list) -> str:
-    if not history:
-        return question
-    try:
-        q = (await _condense().ainvoke({"history": history, "question": question})).strip()
-        return q or question
-    except Exception:
-        return question  # never fail the answer because the rewrite failed
+def _search_query(question: str, history: list) -> str:
+    """No model needed: a short follow-up is joined to the previous question."""
+    previous = [m.content for m in history if isinstance(m, HumanMessage)]
+    if previous and len(question.split()) <= 6:
+        return f"{previous[-1]} {question}"
+    return question
 
 
 async def _retrieve(s: Session, query: str):
@@ -146,11 +119,19 @@ def _strip_mark(text: str) -> str:
     return t[len(MARK):].strip() if t.startswith(MARK) else t
 
 
+def _can_retry(s: Session, rounds: int) -> bool:
+    return bool(rounds < settings.expand_rounds and s.candidates
+                and len(s.visited) < settings.max_session_pages)
+
+
 async def answer_stream(s: Session, question: str):
+    t0 = time.perf_counter()
+    yield {"type": "status", "text": "Searching the pages…"}
     recent = s.history[-settings.history_turns * 2 :]
-    query = await _search_query(question, recent)
+    query = _search_query(question, recent)
     hits, best = await _retrieve(s, query)
-    print(f"[RAG] best_distance={best:.3f} query={query!r} candidates={len(s.candidates)}")
+    print(f"[RAG] best_distance={best:.3f} query={query!r} candidates={len(s.candidates)} "
+          f"t={time.perf_counter() - t0:.1f}s")
 
     rounds, reason = 0, None
     while True:
@@ -164,7 +145,8 @@ async def answer_stream(s: Session, question: str):
             except Exception as e:
                 print(f"[RAG] expand failed: {e!r}")
                 new = []
-            print(f"[RAG] round={rounds} fetched={[d.metadata['source'] for d in new]}")
+            print(f"[RAG] round={rounds} fetched={[d.metadata['source'] for d in new]} "
+                  f"t={time.perf_counter() - t0:.1f}s")
             if new:
                 yield {"type": "status",
                        "text": "Read " + ", ".join(d.metadata["title"] for d in new) + ". Searching again…"}
@@ -177,7 +159,8 @@ async def answer_stream(s: Session, question: str):
             f"[Page: {d.metadata['title']} | {d.metadata['source']}]\n{d.page_content}"
             for d, _ in hits
         )
-        parts, mode = [], "undecided"
+        yield {"type": "status", "text": "Writing the answer…"}
+        parts, mode, retry = [], "undecided", False
         try:
             async for piece in _answer().astream(
                 {"context": context, "history": recent, "question": question,
@@ -187,22 +170,23 @@ async def answer_stream(s: Session, question: str):
                 if mode == "stream":
                     yield {"type": "text", "text": piece}
                 elif mode == "undecided":
-                    held = "".join(parts)
-                    if len(held) >= 25:
+                    held = "".join(parts).lstrip()
+                    if held.startswith(MARK) or len(held) >= 16:
                         if _needs_more(held):
+                            if _can_retry(s, rounds):
+                                retry = True
+                                break          # stop waiting for a reply we will discard
                             mode = "withhold"
                         else:
                             mode = "stream"
-                            yield {"type": "text", "text": held}
+                            yield {"type": "text", "text": "".join(parts)}
         except Exception as e:
             print(f"[RAG] model error: {e!r}")
             yield {"type": "text", "text": "\n\nThe model returned an error. Try again."}
             return
 
         reply = clean("".join(parts))
-        can_retry = (rounds < settings.expand_rounds and s.candidates
-                     and len(s.visited) < settings.max_session_pages)
-        if _needs_more(reply) and can_retry:
+        if retry or (_needs_more(reply) and _can_retry(s, rounds)):
             reason = "The pages read so far don't fully answer this. Checking more linked pages…"
             continue
 
@@ -212,5 +196,6 @@ async def answer_stream(s: Session, question: str):
         if not _is_notfound(final):
             pages = {d.metadata["source"]: d.metadata["title"] for d, _ in hits}
             yield {"type": "sources", "pages": [{"url": u, "title": t} for u, t in pages.items()]}
+        print(f"[RAG] done t={time.perf_counter() - t0:.1f}s")
         s.history += [HumanMessage(question), AIMessage(final)]
         return
