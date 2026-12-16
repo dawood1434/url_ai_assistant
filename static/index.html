@@ -3,37 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ask a page</title>
+<title>Pagewise — Ask a page</title>
 <style>
-:root{--bg:#f5f7fa;--surface:#fff;--ink:#16202e;--muted:#5d6b7e;--line:#dbe2ea;--accent:#1f5eff;--on-accent:#fff;--user:#e6eeff}
-@media (prefers-color-scheme:dark){:root{--bg:#10151c;--surface:#171e28;--ink:#e8edf4;--muted:#93a1b5;--line:#283343;--accent:#6c9bff;--on-accent:#0b1220;--user:#1d2c4a}}
+:root{color-scheme:light;--bg:#f4f6f8;--paper:#fff;--ink:#172b35;--muted:#61747a;--line:#dce6e3;--accent:#087e75;--accent-dark:#06665f;--user:#dff2ed;--shadow:0 18px 55px #123c3212}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;display:flex;justify-content:center}
-main{width:100%;max-width:720px;min-height:100vh;display:flex;flex-direction:column;padding:24px 16px}
-h1{font:600 1.5rem/1.2 Georgia,serif;margin:0 0 4px}
-.sub{color:var(--muted);margin:0 0 20px}
-.row{display:flex;gap:8px}
-input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
-button{padding:11px 18px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer}
-button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#status{color:var(--muted);margin:10px 0 0;min-height:1.5em}
-#status.err{color:#d23b3b}
-#chat{flex:1;display:flex;flex-direction:column;gap:12px;margin:20px 0;overflow-y:auto}
-.msg{padding:10px 14px;border-radius:10px;max-width:88%;white-space:pre-wrap}
-.me{align-self:flex-end;background:var(--user)}
-.bot{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}
-.src{margin-top:8px;font-size:.85rem;color:var(--muted)}
-.src a{color:var(--accent)}
-#ask{display:none}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#d9eee8 0,transparent 48%),var(--bg);color:var(--ink);font:15px/1.6 Inter,"Segoe UI",system-ui,sans-serif;display:flex;justify-content:center}
+main{width:min(100%,900px);min-height:100vh;display:flex;flex-direction:column;padding:40px 24px 26px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:40px;color:var(--ink);font-size:.9rem;font-weight:700;letter-spacing:.02em}
+.brand-mark{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:var(--accent);color:#fff;font-size:17px;box-shadow:0 5px 14px #087e7533}
+.intro{max-width:660px;margin:0 auto 28px;text-align:center}
+.eyebrow{color:var(--accent);font-size:.75rem;font-weight:750;letter-spacing:.14em;text-transform:uppercase;margin:0 0 10px}
+h1{font-size:clamp(2.15rem,5vw,3.4rem);line-height:1.08;letter-spacing:-.055em;margin:0 0 14px;font-weight:750}
+.sub{color:var(--muted);font-size:1.05rem;margin:0 auto;max-width:570px}
+.panel{width:100%;max-width:760px;margin:0 auto;background:var(--paper);border:1px solid #e5ece9;border-radius:20px;padding:18px;box-shadow:var(--shadow)}
+.row{display:flex;gap:10px}
+input{flex:1;min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:#fbfdfc;color:var(--ink);font:inherit;transition:border-color .15s,box-shadow .15s}
+input::placeholder{color:#91a19e}
+input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px #087e751c}
+button{padding:12px 19px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;transition:background .15s,transform .15s}
+button:hover:not(:disabled){background:var(--accent-dark);transform:translateY(-1px)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #57b8a9;outline-offset:3px}
+#status{color:var(--muted);font-size:.88rem;margin:10px 3px 0;min-height:1.5em}
+#status.err{color:#b42318}
+#chat{flex:1;display:flex;flex-direction:column;gap:14px;width:100%;max-width:760px;margin:18px auto;overflow-y:auto;scrollbar-color:#c6d8d3 transparent}
+.msg{padding:12px 16px;border-radius:16px;max-width:88%;white-space:pre-wrap;box-shadow:0 2px 8px #15352d0a}
+.me{align-self:flex-end;background:var(--user);border-bottom-right-radius:5px}
+.bot{align-self:flex-start;background:var(--paper);border:1px solid var(--line);border-bottom-left-radius:5px}
+.src{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}
+.src a{color:var(--accent);text-underline-offset:2px}
+#ask{display:none;width:100%;max-width:760px;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:9px;box-shadow:var(--shadow)}
+#ask input{border:0;background:transparent;box-shadow:none}
+@media(max-width:600px){main{padding:22px 15px 16px}.brand{margin-bottom:35px}.intro{margin-bottom:22px}h1{font-size:2.35rem}.sub{font-size:.96rem}.panel{padding:12px;border-radius:16px}.row{gap:7px}input{padding:12px 11px;font-size:.92rem}button{padding:11px 13px;font-size:.9rem}.msg{max-width:94%}}
 </style>
 </head>
 <body>
 <main>
-  <h1>Ask a page</h1>
-  <p class="sub">Paste a link, then ask questions. Answers come only from that page and the pages it links to.</p>
-  <form class="row" id="load"><input id="url" type="url" placeholder="https://example.com/article" required aria-label="Page URL"><button id="go">Read page</button></form>
-  <p id="status" role="status"></p>
+  <div class="brand"><span class="brand-mark" aria-hidden="true">↗</span><span>Pagewise</span></div>
+  <section class="intro"><p class="eyebrow">Read less. Understand more.</p>
+    <h1>Have a page in mind?</h1>
+    <p class="sub">Drop in a link and ask questions. Get clear answers grounded in the page and its related links.</p>
+  </section>
+  <section class="panel" aria-label="Load a web page">
+    <form class="row" id="load"><input id="url" type="url" placeholder="Paste a webpage URL…" required aria-label="Page URL"><button id="go">Read page <span aria-hidden="true">→</span></button></form>
+    <p id="status" role="status"></p>
+  </section>
   <div id="chat" aria-live="polite"></div>
   <form class="row" id="ask"><input id="q" placeholder="Ask about this page" maxlength="1000" required aria-label="Question"><button id="send">Ask</button></form>
 </main>
