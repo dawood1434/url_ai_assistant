@@ -11,9 +11,9 @@ class Settings(BaseSettings):
     
 
     stuff_threshold_tokens: int = 20000
-    chunk_tokens: int = 600
+    chunk_tokens: int = 800
     chunk_overlap: int = 80
-    top_k: int = 5
+    top_k: int = 6
 
     fetch_timeout: float = 15.0
     max_bytes: int = 10 * 1024 * 1024
@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     history_turns: int = 4
     max_sessions: int = 200
     rate_limit_per_min: int = 20
+    
+    initial_pages: int = 10
+    expand_pages: int = 3
+    max_session_pages: int = 20
+    crawl_concurrency: int = 3
+    weak_distance: float = 0.45   # a guess, see calibration below
+    expand_rounds: int = 2
     
 
 settings = Settings()

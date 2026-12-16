@@ -4,16 +4,16 @@ from dataclasses import dataclass, field
 
 from .config import settings
 
-
 @dataclass
 class Session:
     url: str
     title: str
-    text: str
-    tokens: int
-    store: object | None = None  # Chroma store in RAG mode, None in stuffing mode
+    store: object
+    host: str
+    prefix: str
+    visited: set = field(default_factory=set)
+    candidates: dict = field(default_factory=dict)   # url -> (anchor text, score)
     history: list = field(default_factory=list)
-
 
 class SessionStore:
     """In-memory. Swap for Redis later by keeping this interface."""
