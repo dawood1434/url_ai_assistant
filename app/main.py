@@ -1,14 +1,16 @@
 import asyncio
 import time
+import json
 from collections import defaultdict, deque
 from pathlib import Path
 
 import groq
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .crawler import start_page
 from .config import settings
 from .extractor import extract
 from .fetcher import FetchError, fetch
@@ -50,22 +52,40 @@ class ProcessIn(BaseModel):
 class ChatIn(BaseModel):
     session_id: str
     question: str
-    
+def _line(obj) -> str:
+    return json.dumps(obj) + "\n"
+
+
+def _stream(gen):
+    return StreamingResponse(gen, media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
 @app.post("/api/process")
 async def process(body: ProcessIn, request: Request):
     rate_limit(request)
-    try:
-        final_url, ctype, raw = await fetch(body.url.strip())
-        doc = extract(final_url, ctype, raw)
-    except (FetchError, ValueError) as e:
-        raise HTTPException(400, str(e))
+    start = body.url.strip()
 
-    tokens = count_tokens(doc.page_content)
-    store = await asyncio.to_thread(build_index, doc)
-    sid = sessions.create(
-        Session(final_url, doc.metadata["title"], doc.page_content, tokens, store)
-    )
-    return {"session_id": sid, "title": doc.metadata["title"], "tokens": tokens, "mode": "rag"}
+    async def events():
+        try:
+            yield _line({"type": "status", "text": "Reading the page…"})
+            result = await start_page(start)
+            yield _line({"type": "status", "text": "Indexing…"})
+            docs = result["docs"]
+            store = await asyncio.to_thread(build_index, docs)
+            sid = sessions.create(Session(
+                url=result["url"], title=docs[0].metadata["title"], store=store,
+                host=result["host"], prefix=result["prefix"],
+                visited=result["visited"], candidates=result["candidates"],
+            ))
+            yield _line({"type": "done", "session_id": sid, "title": docs[0].metadata["title"],
+                         "pages": [d.metadata["title"] for d in docs]})
+        except (FetchError, ValueError) as e:
+            yield _line({"type": "error", "text": str(e)})
+        except Exception:
+            yield _line({"type": "error", "text": "Something went wrong while reading the page."})
+
+    return _stream(events())
+
 @app.post("/api/chat")
 async def chat(body: ChatIn, request: Request):
     rate_limit(request)
@@ -75,12 +95,12 @@ async def chat(body: ChatIn, request: Request):
     q = body.question.strip()
     if not q or len(q) > settings.max_question_chars:
         raise HTTPException(400, f"Question must be 1-{settings.max_question_chars} characters.")
-    return StreamingResponse(
-        answer_stream(s, q),
-        media_type="text/plain; charset=utf-8",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
-    
+
+    async def events():
+        async for ev in answer_stream(s, q):
+            yield _line(ev)
+
+    return _stream(events())    
     
 @app.get("/")
 async def index():
@@ -88,17 +108,3 @@ async def index():
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-
-@app.get("/debug/chunks")
-async def debug_chunks():
-    s = sessions.latest()
-    if not s or s.store is None:
-        return {"message": "No chunked page yet. Process a big URL first."}
-    data = s.store.get(include=["documents", "embeddings"])
-    return {
-        "total_chunks": len(data["ids"]),
-        "chunks": [
-            {"text": t, "embedding_first_8_numbers": [float(x) for x in e[:8]]}
-            for t, e in zip(data["documents"], data["embeddings"])
-        ],
-    }
