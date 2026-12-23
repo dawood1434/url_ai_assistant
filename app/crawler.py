@@ -7,7 +7,8 @@ import numpy as np
 from lxml import html as lh
 
 from .config import settings
-from .extractor import extract
+from .extractor import InsufficientContent, extract
+from .renderer import render
 from .fetcher import UA, FetchError, fetch
 from .indexer import add_pages, get_embeddings
 
@@ -78,7 +79,12 @@ async def read_page(url: str, robots: bool = True):
     if robots and not await allowed(url):
         raise FetchError("Blocked by robots.txt.")
     final, ctype, raw = await fetch(url)      # SSRF checks run inside fetch
-    doc = extract(final, ctype, raw)
+    try:
+        doc = extract(final, ctype, raw)
+    except InsufficientContent:
+        if "html" not in ctype or settings.render_timeout <= 0:
+            raise
+        doc, raw = await render(final, ctype, raw)
     links = extract_links(raw, final) if "html" in ctype else {}
     return doc, links
 

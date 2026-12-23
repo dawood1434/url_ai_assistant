@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Pagewise — Ask a page</title>
 <style>
-:root{color-scheme:light;--bg:#f4f6f8;--paper:#fff;--ink:#172b35;--muted:#61747a;--line:#dce6e3;--accent:#087e75;--accent-dark:#06665f;--user:#dff2ed;--shadow:0 18px 55px #123c3212}
+:root{color-scheme:light;--bg:#f4f6f8;--paper:#fff;--ink:#172b35;--muted:#61747a;--line:#dce6e3;--accent:#087e75;--accent-dark:#06665f;--user:#dff2ed;--shadow:0 18px 55px #123c3212;--panel-w:380px}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#d9eee8 0,transparent 48%),var(--bg);color:var(--ink);font:15px/1.6 Inter,"Segoe UI",system-ui,sans-serif;display:flex;justify-content:center}
 main{width:min(100%,900px);min-height:100vh;display:flex;flex-direction:column;padding:40px 24px 26px}
@@ -30,11 +30,90 @@ button:disabled{opacity:.55;cursor:default}
 .msg{padding:12px 16px;border-radius:16px;max-width:88%;white-space:pre-wrap;box-shadow:0 2px 8px #15352d0a}
 .me{align-self:flex-end;background:var(--user);border-bottom-right-radius:5px}
 .bot{align-self:flex-start;background:var(--paper);border:1px solid var(--line);border-bottom-left-radius:5px}
-.src{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}
-.src a{color:var(--accent);text-underline-offset:2px}
+.suggestions{align-self:flex-start;display:flex;flex-direction:column;gap:3px;margin:0 0 2px 3px}
+.suggestion{display:flex;align-items:flex-start;gap:9px;padding:5px 7px;border:0;border-radius:8px;background:transparent;color:#54736e;font-size:.9rem;font-weight:500;text-align:left;white-space:normal}
+.suggestion::before{content:"↳";color:#829894;flex:none}
+.suggestion:hover:not(:disabled){background:#e9f2ef;color:var(--accent-dark);transform:none}
+.suggestion:disabled{opacity:.55}
 #ask{display:none;width:100%;max-width:760px;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:9px;box-shadow:var(--shadow)}
 #ask input{border:0;background:transparent;box-shadow:none}
-@media(max-width:600px){main{padding:22px 15px 16px}.brand{margin-bottom:35px}.intro{margin-bottom:22px}h1{font-size:2.35rem}.sub{font-size:.96rem}.panel{padding:12px;border-radius:16px}.row{gap:7px}input{padding:12px 11px;font-size:.92rem}button{padding:11px 13px;font-size:.9rem}.msg{max-width:94%}}
+
+/* editing a question */
+.uwrap{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:88%}
+.uwrap .msg{max-width:100%}
+.edit{padding:2px 9px;background:transparent;color:var(--muted);font-size:.78rem;font-weight:600;border-radius:8px;opacity:0;transition:opacity .15s,background .15s}
+.uwrap:hover .edit,.edit:focus-visible{opacity:1}
+@media(hover:none){.edit{opacity:1}}
+.edit:hover:not(:disabled){background:#e3ede9;color:var(--ink);transform:none}
+body.busy .edit{visibility:hidden}
+.uwrap.editing{width:min(560px,100%);max-width:100%;align-items:stretch}
+.uwrap textarea{width:100%;resize:none;padding:12px 15px;border:1px solid var(--accent);border-radius:16px;background:#fbfdfc;color:var(--ink);font:inherit;line-height:1.5;box-shadow:0 0 0 3px #087e751c;outline:0}
+.bar{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+.ghost{background:#e3ede9;color:var(--ink)}
+.ghost:hover:not(:disabled){background:#d6e4df;transform:none}
+
+/* sources chip under an answer */
+.chip{display:flex;width:fit-content;align-items:center;gap:8px;margin-top:10px;padding:5px 12px 5px 6px;border-radius:999px;background:#eef4f2;color:var(--muted);font-size:.82rem;font-weight:600;white-space:normal}
+.chip:hover:not(:disabled){background:#e2ece9;transform:none}
+.chip[aria-expanded="true"]{background:#d6e9e4;color:var(--ink)}
+.stack{display:inline-flex}
+.badge{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:.68rem;font-weight:700;text-transform:uppercase;border:2px solid #eef4f2;flex:none}
+.stack .badge+.badge{margin-left:-7px}
+
+/* sources panel on the right */
+#side{position:fixed;top:0;right:0;height:100%;width:min(var(--panel-w),100%);background:var(--paper);border-left:1px solid var(--line);box-shadow:-18px 0 45px #123c3214;z-index:20;display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s}
+#side.open{transform:none;visibility:visible;transition:transform .22s ease,visibility 0s}
+#side header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 12px}
+#side h2{margin:0;font-size:1.05rem;letter-spacing:-.01em}
+#close{padding:6px 10px;background:transparent;color:var(--muted);font-size:1.3rem;line-height:1;border-radius:10px}
+#close:hover:not(:disabled){background:#eef4f2;color:var(--ink);transform:none}
+#list{overflow-y:auto;padding:0 12px 20px;display:flex;flex-direction:column;gap:2px;scrollbar-color:#c6d8d3 transparent}
+.item{display:block;padding:12px 10px;border-radius:12px;color:var(--ink);text-decoration:none}
+.item:hover{background:#f1f6f4}
+.site{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.8rem;margin-bottom:4px}
+.site .badge{border:0;width:18px;height:18px;font-size:.62rem}
+.ttl{display:block;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.snip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;color:var(--muted);font-size:.84rem;line-height:1.45}
+@media(min-width:1180px){body.side-open{padding-right:var(--panel-w)}}
+@media(prefers-reduced-motion:reduce){#side,#side.open{transition:none}}
+main{min-width:0}
+.msg,.suggestion,#status,.site,.snip{overflow-wrap:anywhere}
+.suggestions{max-width:calc(100% - 3px)}
+.suggestion{min-width:0}
+#ask:focus-within{border-color:var(--accent)}
+@media(pointer:coarse),(max-width:600px){
+  input,.uwrap textarea{font-size:16px}
+  button{min-height:44px;min-width:44px}
+  .edit{opacity:1;padding:6px 12px}
+  .suggestion{padding:10px 7px;line-height:1.5}
+}
+@media(max-width:600px){
+  html{scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+  body,main{min-height:100dvh}
+  main{padding:18px 14px calc(12px + env(safe-area-inset-bottom))}
+  .brand{margin-bottom:28px}
+  .intro{margin-bottom:22px;text-wrap:balance}
+  h1{font-size:clamp(1.95rem,8.5vw,2.4rem)}
+  .sub{font-size:.96rem}
+  .panel{padding:12px;border-radius:16px}
+  #status:empty{display:none}
+  .row{gap:7px}
+  input{padding:11px 10px}
+  button{padding:11px 13px;font-size:.94rem}
+  #chat{gap:10px;overflow:visible}
+  .msg{max-width:100%;padding:12px 14px}
+  .uwrap{max-width:92%}
+  #ask{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;padding:6px;box-shadow:0 0 0 6px var(--bg),0 8px 24px #123c3226}
+  #ask::after{content:"";position:absolute;top:100%;inset-inline:0;height:calc(9px + env(safe-area-inset-bottom));background:var(--bg)}
+  body.side-open{overflow:hidden}
+  #side{width:100%;height:100dvh;border:0}
+  #side header{padding:10px 12px 10px 20px;border-bottom:1px solid var(--line)}
+  #list{overscroll-behavior:contain;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media(max-width:480px){
+  #load{flex-direction:column;gap:10px}
+  #url{flex:none;width:100%}
+}
 </style>
 </head>
 <body>
@@ -45,16 +124,26 @@ button:disabled{opacity:.55;cursor:default}
     <p class="sub">Drop in a link and ask questions. Get clear answers grounded in the page and its related links.</p>
   </section>
   <section class="panel" aria-label="Load a web page">
-    <form class="row" id="load"><input id="url" type="url" placeholder="Paste a webpage URL…" required aria-label="Page URL"><button id="go">Read page <span aria-hidden="true">→</span></button></form>
+    <form class="row" id="load"><input id="url" type="url" enterkeyhint="go" autocapitalize="none" spellcheck="false" placeholder="Paste a webpage URL…" required aria-label="Page URL"><button id="go">Read page <span aria-hidden="true">→</span></button></form>
     <p id="status" role="status"></p>
   </section>
   <div id="chat" aria-live="polite"></div>
-  <form class="row" id="ask"><input id="q" placeholder="Ask about this page" maxlength="1000" required aria-label="Question"><button id="send">Ask</button></form>
+  <form class="row" id="ask"><input id="q" enterkeyhint="send" placeholder="Ask about this page" maxlength="1000" required aria-label="Question"><button id="send">Ask</button></form>
 </main>
+
+<aside id="side" aria-label="Sources" aria-hidden="true">
+  <header><h2>Sources</h2><button id="close" type="button" aria-label="Close sources">×</button></header>
+  <div id="list"></div>
+</aside>
+
 <script>
-const $=id=>document.getElementById(id);let sid=null;
+const $=id=>document.getElementById(id);let sid=null,openChip=null,busy=false;
+const phone=matchMedia("(max-width:600px)");
+function focusQuestion(){
+  if(!phone.matches&&!openChip)$("q").focus()}
 const status=(t,err)=>{$("status").textContent=t;$("status").className=err?"err":""};
 const add=(t,c)=>{const d=document.createElement("div");d.className="msg "+c;d.textContent=t;$("chat").append(d);d.scrollIntoView({block:"end"});return d};
+function setBusy(b){busy=b;document.body.classList.toggle("busy",b);$("send").disabled=b;document.querySelectorAll(".suggestion").forEach(x=>x.disabled=b)}
 
 async function stream(path,body,on){
   const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -63,21 +152,128 @@ async function stream(path,body,on){
   for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
     let i;while((i=buf.indexOf("\n"))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l)on(JSON.parse(l))}}}
 
-$("load").onsubmit=async e=>{e.preventDefault();$("go").disabled=true;status("Starting…");$("chat").innerHTML="";$("ask").style.display="none";
+/* ---------- sources ---------- */
+function badge(host){
+  const b=document.createElement("span");b.className="badge";b.textContent=(host||"?")[0];
+  let h=0;for(const c of host||"")h=(h*31+c.charCodeAt(0))%360;
+  b.style.background=`hsl(${h} 55% 40%)`;return b}
+
+function closeSide(){
+  document.querySelector("main").inert=false;
+  $("side").classList.remove("open");$("side").setAttribute("aria-hidden","true");
+  document.body.classList.remove("side-open");
+  if(openChip){openChip.setAttribute("aria-expanded","false");openChip.focus();openChip=null}}
+
+function openSide(pages,chip){
+  if(openChip===chip){closeSide();return}
+  if(openChip)openChip.setAttribute("aria-expanded","false");
+  openChip=chip;chip.setAttribute("aria-expanded","true");
+  const list=$("list");list.textContent="";
+  pages.forEach(p=>{
+    const a=document.createElement("a");a.className="item";a.href=p.url;a.target="_blank";a.rel="noopener";
+    const site=document.createElement("span");site.className="site";site.append(badge(p.host),p.host||"");
+    const ttl=document.createElement("span");ttl.className="ttl";ttl.textContent=p.title;
+    a.append(site,ttl);
+    if(p.snippet){const s=document.createElement("span");s.className="snip";s.textContent=p.snippet;a.append(s)}
+    list.append(a)});
+  list.scrollTop=0;
+  $("side").classList.add("open");$("side").setAttribute("aria-hidden","false");
+  document.body.classList.add("side-open");
+  if(phone.matches){
+    $("close").focus({preventScroll:true});
+    document.querySelector("main").inert=true}}
+
+phone.addEventListener("change",()=>{if(openChip)closeSide()});
+
+function renderSources(w,pages){
+  if(!pages.length)return;
+  const chip=document.createElement("button");chip.type="button";chip.className="chip";chip.setAttribute("aria-expanded","false");
+  const stack=document.createElement("span");stack.className="stack";
+  pages.slice(0,3).forEach(p=>stack.append(badge(p.host)));
+  chip.append(stack,`${pages.length} ${pages.length>1?"sources":"source"}`);
+  chip.onclick=()=>openSide(pages,chip);
+  w.append(chip)}
+
+function renderSuggestions(w,items){
+  if(!Array.isArray(items))return;
+  if(!items.length){
+    const note=document.createElement("small");
+    note.style.color="var(--muted)";
+    note.textContent="Follow-up suggestions are unavailable for this answer.";
+    w.after(note);return}
+  const box=document.createElement("div");box.className="suggestions";box.setAttribute("aria-label","Suggested follow-up questions");
+  items.slice(0,3).forEach(q=>{const b=document.createElement("button");b.type="button";b.className="suggestion";b.textContent=q;
+      b.onclick=()=>{if(!busy)ask(q,addUser(q),null)};box.append(b)});
+  w.after(box)}
+
+$("close").onclick=closeSide;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openChip)closeSide()});
+
+/* ---------- your questions (editable) ---------- */
+function fill(wrap,text){
+  wrap.className="uwrap";wrap.textContent="";
+  const b=document.createElement("div");b.className="msg me";b.textContent=text;
+  const e=document.createElement("button");e.type="button";e.className="edit";e.textContent="Edit";
+  e.setAttribute("aria-label","Edit this question");e.onclick=()=>startEdit(wrap);
+  wrap.append(b,e)}
+
+function addUser(text){
+  const wrap=document.createElement("div");fill(wrap,text);
+  $("chat").append(wrap);wrap.scrollIntoView({block:"end"});return wrap}
+
+function startEdit(wrap){
+  if(busy)return;
+  const old=wrap.querySelector(".msg").textContent;
+  wrap.className="uwrap editing";wrap.textContent="";
+  const ta=document.createElement("textarea");ta.value=old;ta.maxLength=1000;ta.rows=2;
+  ta.setAttribute("aria-label","Edit your question");
+  const bar=document.createElement("div");bar.className="bar";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="ghost";cancel.textContent="Cancel";
+  const send=document.createElement("button");send.type="button";send.textContent="Send";
+  const fit=()=>{ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,200)+"px"};
+  const submit=()=>{
+    const q=ta.value.trim();if(!q||busy)return;
+    const turn=wrap.dataset.turn!==undefined?+wrap.dataset.turn:[...$("chat").querySelectorAll(".uwrap")].indexOf(wrap);
+    fill(wrap,q);
+    for(let n=wrap.nextElementSibling;n;){const x=n.nextElementSibling;n.remove();n=x}   // drop later messages
+    if(openChip&&!openChip.isConnected)closeSide();
+    ask(q,wrap,turn)};
+  cancel.onclick=()=>fill(wrap,old);
+  send.onclick=submit;
+  ta.oninput=fit;
+  ta.onkeydown=e=>{
+    if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submit()}
+    else if(e.key==="Escape"){e.stopPropagation();fill(wrap,old)}};
+  bar.append(cancel,send);wrap.append(ta,bar);fit();ta.focus();ta.setSelectionRange(old.length,old.length)}
+
+/* ---------- load a page / ask ---------- */
+$("load").onsubmit=async e=>{e.preventDefault();if(busy)return;$("go").disabled=true;status("Starting…");$("chat").innerHTML="";$("ask").style.display="none";
+  if($("side").classList.contains("open"))closeSide();
   try{await stream("/api/process",{url:$("url").value},m=>{
     if(m.type==="status")status(m.text);
     else if(m.type==="error")throw new Error(m.text);
-    else if(m.type==="done"){sid=m.session_id;status(`Ready: ${m.title} (${m.pages.length} pages read)`);$("ask").style.display="flex";$("q").focus()}})}
+    else if(m.type==="done"){sid=m.session_id;status(`Ready: ${m.title}`);$("ask").style.display="flex";
+      if(phone.matches){$("url").blur();$("ask").scrollIntoView({block:"nearest"})}
+      else focusQuestion()}})}
   catch(err){status(err.message,true)}finally{$("go").disabled=false}};
 
-$("ask").onsubmit=async e=>{e.preventDefault();const q=$("q").value.trim();if(!q)return;$("q").value="";$("send").disabled=true;add(q,"me");const w=add("Thinking…","bot");let text="";
-  try{await stream("/api/chat",{session_id:sid,question:q},m=>{
-    if(m.type==="status")w.textContent=m.text;
+async function ask(q,wrap,turn){
+  setBusy(true);
+  if(phone.matches)$("q").blur();
+  const w=add("Thinking…","bot");let text="";
+  try{await stream("/api/chat",{session_id:sid,question:q,turn:turn},m=>{
+    const follow=!phone.matches||w.getBoundingClientRect().bottom<=window.innerHeight+24;
+    if(m.type==="turn")wrap.dataset.turn=m.index;
+    else if(m.type==="status")w.textContent=m.text;
     else if(m.type==="text"){text+=m.text;w.textContent=text}
-    else if(m.type==="sources"){const d=document.createElement("div");d.className="src";d.append("Sources: ");
-      m.pages.forEach((p,i)=>{if(i)d.append(", ");const a=document.createElement("a");a.href=p.url;a.target="_blank";a.rel="noopener";a.textContent=p.title;d.append(a)});w.append(d)}
-    w.scrollIntoView({block:"end"})})}
-  catch(err){w.textContent=err.message}finally{$("send").disabled=false;$("q").focus()}};
+    else if(m.type==="final"){text=m.text;w.textContent=text}
+    else if(m.type==="sources")renderSources(w,m.pages);
+    else if(m.type==="suggestions")renderSuggestions(w,m.items);
+    if(follow&&!openChip)(w.nextElementSibling||w).scrollIntoView({block:"end"})})}
+  catch(err){w.textContent=err.message}
+  finally{setBusy(false);focusQuestion()}}
+
+$("ask").onsubmit=e=>{e.preventDefault();if(busy)return;const q=$("q").value.trim();if(!q)return;$("q").value="";ask(q,addUser(q),null)};
 </script>
 </body>
 </html>

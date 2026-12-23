@@ -1,6 +1,8 @@
 fastapi
 uvicorn[standard]
 httpx
+certifi
+playwright>=1.48,<2
 trafilatura
 pydantic-settings
 tiktoken

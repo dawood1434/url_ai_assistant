@@ -25,6 +25,7 @@ Create and activate a virtual environment, then install the dependencies:
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+python -m playwright install chromium --only-shell
 ```
 
 Create a `.env` file in the project root:
@@ -59,6 +60,7 @@ Settings can be provided as environment variables or in `.env`. Environment vari
 | `CHUNK_OVERLAP` | `80` | Overlap between adjacent chunks |
 | `TOP_K` | `5` | Number of chunks retrieved for a question |
 | `FETCH_TIMEOUT` | `15` | Page fetch timeout in seconds |
+| `RENDER_TIMEOUT` | `8.0` | Seconds per browser attempt, excluding queue and cleanup. Set to 0 to disable. |
 | `MAX_BYTES` | `10485760` | Maximum downloaded page size |
 | `MAX_REDIRECTS` | `5` | Maximum redirects followed while fetching |
 | `MAX_QUESTION_CHARS` | `1000` | Maximum question length |
@@ -94,6 +96,7 @@ Then open <http://localhost:8000>.
 
 ## Notes
 
-- Pages requiring a login or client-side JavaScript may not yield readable text.
+- Sparse, repetitive or JavaScript-only HTML gets a second extraction attempt in headless Chromium. A single worker reuses the browser with a fresh context per page. Linked pages use the same fallback. The Docker build installs Chromium automatically.
+- The renderer supports public GET requests for scripts, styles and data. It skips images, fonts, media, redirected resources and sign-in flows. Sites requiring authentication or other browser features may still fail.
 - Only HTTP and HTTPS URLs on ports 80 and 443 are accepted. Non-public IP destinations are blocked, including after redirects.
 - Rate limits and sessions are held in process memory, so they reset on restart and are not shared across multiple workers.

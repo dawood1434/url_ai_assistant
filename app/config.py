@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     top_k: int = 6
 
     fetch_timeout: float = 15.0
+    render_timeout: float = 8.0
     max_bytes: int = 10 * 1024 * 1024
     max_redirects: int = 5
     max_question_chars: int = 1000

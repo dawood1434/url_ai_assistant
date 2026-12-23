@@ -1,26 +1,36 @@
 import asyncio
-import time
 import json
+import time
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-import groq
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .crawler import start_page
 from .config import settings
-from .extractor import extract
-from .fetcher import FetchError, fetch
+from .crawler import start_page
+from .fetcher import FetchError
 from .indexer import build_index
-from .qa import answer_stream, count_tokens
+from .qa import answer_stream
+from .renderer import close_renderer
 from .sessions import Session, sessions
 
-app = FastAPI(title="URL AI Assistant")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        await close_renderer()
+
+
+app = FastAPI(title="URL AI Assistant", lifespan=lifespan)
 STATIC = Path(__file__).resolve().parent.parent / "static"
 _hits: dict[str, deque] = defaultdict(deque)
+
 
 @app.middleware("http")
 async def error_response(request: Request, call_next):
@@ -52,6 +62,9 @@ class ProcessIn(BaseModel):
 class ChatIn(BaseModel):
     session_id: str
     question: str
+    turn: int | None = None   # set when the user edits an earlier question
+
+
 def _line(obj) -> str:
     return json.dumps(obj) + "\n"
 
@@ -59,6 +72,7 @@ def _line(obj) -> str:
 def _stream(gen):
     return StreamingResponse(gen, media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
 
 @app.post("/api/process")
 async def process(body: ProcessIn, request: Request):
@@ -86,6 +100,7 @@ async def process(body: ProcessIn, request: Request):
 
     return _stream(events())
 
+
 @app.post("/api/chat")
 async def chat(body: ChatIn, request: Request):
     rate_limit(request)
@@ -96,12 +111,17 @@ async def chat(body: ChatIn, request: Request):
     if not q or len(q) > settings.max_question_chars:
         raise HTTPException(400, f"Question must be 1-{settings.max_question_chars} characters.")
 
+    if body.turn is not None:                       # an edit: forget this turn and everything after it
+        s.history = s.history[: 2 * max(0, body.turn)]
+
     async def events():
+        yield _line({"type": "turn", "index": len(s.history) // 2})
         async for ev in answer_stream(s, q):
             yield _line(ev)
 
-    return _stream(events())    
-    
+    return _stream(events())
+
+
 @app.get("/")
 async def index():
     return FileResponse(STATIC / "index.html")

@@ -14,7 +14,7 @@ class FetchError(Exception):
     pass
 
 
-async def validate_url(url: str) -> None:
+async def validate_url(url: str) -> str:
     p = urlparse(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise FetchError("Only http(s) URLs are supported.")
@@ -28,6 +28,7 @@ async def validate_url(url: str) -> None:
         ip = ipaddress.ip_address(info[4][0])
         if not ip.is_global:
             raise FetchError("That address is not allowed.")
+    return infos[0][4][0]
 
 
 async def fetch(url: str) -> tuple[str, str, bytes]:
