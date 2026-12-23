@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     chunk_tokens: int = 800
     chunk_overlap: int = 80
     top_k: int = 6
+    chunk_budget: int = 10
+    multipart_min_qwords: int = 2
+    long_answer_parts: int = 5
+    max_tokens_long: int = 3000
 
     fetch_timeout: float = 15.0
     render_timeout: float = 8.0

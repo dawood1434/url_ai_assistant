@@ -129,12 +129,34 @@ def _rank(s, query: str, n: int) -> list:
         sims[j] += min(0.25 * kw[i], 0.5)   # a literal keyword match beats fuzzy similarity
     return [urls[order[j]] for j in np.argsort(-sims)[:n]]
 
-async def expand(s, query: str) -> list:
-    """Fetch the linked pages that best match the question and add them to the index."""
-    n = min(settings.expand_pages, settings.max_session_pages - len(s.visited))
-    if n <= 0 or not s.candidates:
+
+def _rank_parts(s, queries: list[str], remaining: int) -> list:
+    """Share one round across queries, skipping links already picked by another part."""
+    quota = max(1, settings.expand_pages // len(queries))
+    limit = min(remaining, quota * len(queries), len(s.candidates))
+    rankings = [iter(_rank(s, query, limit)) for query in queries]
+    picks, seen = [], set()
+    for _ in range(quota):
+        for ranking in rankings:
+            url = next((u for u in ranking if u not in seen), None)
+            if url:
+                picks.append(url)
+                seen.add(url)
+            if len(picks) == limit:
+                return picks
+    return picks
+
+
+async def expand(s, query: str | list[str]) -> list:
+    """Fetch one shared batch of linked pages and index the successful reads."""
+    remaining = settings.max_session_pages - len(s.visited)
+    n = min(settings.expand_pages, remaining)
+    if n <= 0 or not s.candidates or not query:
         return []
-    picks = await asyncio.to_thread(_rank, s, query, n)
+    if isinstance(query, str):
+        picks = await asyncio.to_thread(_rank, s, query, n)
+    else:
+        picks = await asyncio.to_thread(_rank_parts, s, query, remaining)
     results = await asyncio.gather(*(try_read(u) for u in picks))
     docs = []
     for u, res in zip(picks, results):
