@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     max_redirects: int = 5
     max_question_chars: int = 1000
     history_turns: int = 4
+    router_max_tokens: int = 512
+    router_timeout: float = 8.0
     max_sessions: int = 200
     rate_limit_per_min: int = 20
     
